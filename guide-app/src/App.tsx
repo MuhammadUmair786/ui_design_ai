@@ -27,6 +27,8 @@ export default function App() {
     generate,
     generateOne,
     updateHtml,
+    slotModes,
+    setSlotMode,
   } = usePipeline(slotModels);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -41,10 +43,15 @@ export default function App() {
 
   const successCount = results.filter((r) => r.html).length;
 
-  const generatorPrompt = useMemo(
-    () => buildSystemPrompts(settings.promptGuidance).generator,
+  const systemPrompts = useMemo(
+    () => buildSystemPrompts(settings.promptGuidance),
     [settings.promptGuidance],
   );
+
+  const editorPrompt =
+    editingResult?.mode === 'single'
+      ? systemPrompts.singleAgent
+      : systemPrompts.generator;
 
   const selectedCount = slotsFromSelection(slotSelection).length;
 
@@ -94,7 +101,7 @@ export default function App() {
               GUIDE
             </p>
             <p className="text-xs text-[var(--ink-muted)] sm:text-sm">
-              Multi-agent HTML designs · powered by OpenRouter
+              Multi-agent and single-agent HTML designs · powered by OpenRouter
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -147,7 +154,8 @@ export default function App() {
                 {generateLabel}
               </button>
               <p className="text-xs text-[var(--ink-muted)]">
-                Each column runs Planner → Generator → Critic → optional Fix.
+                Each column can run Multi (Planner → Generator → Critic → optional Fix)
+                or Single (one agent generate, then self-review).
                 API calls are queued to avoid rate limits.
               </p>
             </div>
@@ -165,10 +173,13 @@ export default function App() {
               key={result.slot}
               result={result}
               selectedModel={slotModels[result.slot]}
+              mode={slotModes[result.slot]}
               models={catalog}
               modelsLoading={modelsLoading}
               modelDisabled={isRunning}
+              modeDisabled={isRunning}
               onModelChange={setSlotModel}
+              onModeChange={setSlotMode}
               onEdit={(slot) => setEditing(slot)}
               onGenerate={handleGenerateOne}
               generateDisabled={isRunning || !prompt.trim()}
@@ -192,10 +203,11 @@ export default function App() {
           key={editing}
           slot={editing}
           model={slotModels[editing]}
+          mode={editingResult.mode}
           initialHtml={editingResult.html}
           apiKey={settings.openRouterKey}
           maxTokens={settings.maxTokens}
-          generatorPrompt={generatorPrompt}
+          generatorPrompt={editorPrompt}
           onClose={() => setEditing(null)}
           onSave={(slot, html) => updateHtml(slot, html)}
         />

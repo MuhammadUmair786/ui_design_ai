@@ -35,9 +35,53 @@ const PROMPT_SECTIONS = [
     title: 'Fix',
     subtitle: 'Applies critic feedback when needed',
   },
+  {
+    step: 'singleAgent' as const,
+    title: 'Single-agent generate',
+    subtitle: 'One agent designs and implements the HTML page from the brief',
+  },
+  {
+    step: 'singleReview' as const,
+    title: 'Single-agent self-review',
+    subtitle: 'The same agent reviews and revises its own HTML',
+  },
 ] as const;
 
 type GuidanceStep = (typeof PROMPT_SECTIONS)[number]['step'];
+
+function guidanceMeta(step: GuidanceStep) {
+  switch (step) {
+    case 'planner':
+      return GUIDANCE_FIELD_META.planner.designGuidance;
+    case 'generator':
+      return GUIDANCE_FIELD_META.generator.visualQuality;
+    case 'critic':
+      return GUIDANCE_FIELD_META.critic.reviewStandards;
+    case 'fix':
+      return GUIDANCE_FIELD_META.fix.fixGuidance;
+    case 'singleAgent':
+      return GUIDANCE_FIELD_META.singleAgent.designGuidance;
+    case 'singleReview':
+      return GUIDANCE_FIELD_META.singleReview.reviewGuidance;
+  }
+}
+
+function guidanceValue(guidance: AppSettings['promptGuidance'], step: GuidanceStep): string {
+  switch (step) {
+    case 'planner':
+      return guidance.planner.designGuidance;
+    case 'generator':
+      return guidance.generator.visualQuality;
+    case 'critic':
+      return guidance.critic.reviewStandards;
+    case 'fix':
+      return guidance.fix.fixGuidance;
+    case 'singleAgent':
+      return guidance.singleAgent.designGuidance;
+    case 'singleReview':
+      return guidance.singleReview.reviewGuidance;
+  }
+}
 
 interface SettingsPanelProps {
   open: boolean;
@@ -103,6 +147,24 @@ export function SettingsPanel({
           promptGuidance: {
             ...prev.promptGuidance,
             critic: { reviewStandards: value },
+          },
+        };
+      }
+      if (step === 'singleAgent') {
+        return {
+          ...prev,
+          promptGuidance: {
+            ...prev.promptGuidance,
+            singleAgent: { designGuidance: value },
+          },
+        };
+      }
+      if (step === 'singleReview') {
+        return {
+          ...prev,
+          promptGuidance: {
+            ...prev.promptGuidance,
+            singleReview: { reviewGuidance: value },
           },
         };
       }
@@ -290,24 +352,8 @@ export function SettingsPanel({
                 </p>
 
                 {PROMPT_SECTIONS.map(({ step, title, subtitle }) => {
-                  const meta =
-                    step === 'planner'
-                      ? GUIDANCE_FIELD_META.planner.designGuidance
-                      : step === 'generator'
-                        ? GUIDANCE_FIELD_META.generator.visualQuality
-                        : step === 'critic'
-                          ? GUIDANCE_FIELD_META.critic.reviewStandards
-                          : GUIDANCE_FIELD_META.fix.fixGuidance;
-
-                  const value =
-                    step === 'planner'
-                      ? draft.promptGuidance.planner.designGuidance
-                      : step === 'generator'
-                        ? draft.promptGuidance.generator.visualQuality
-                        : step === 'critic'
-                          ? draft.promptGuidance.critic.reviewStandards
-                          : draft.promptGuidance.fix.fixGuidance;
-
+                  const meta = guidanceMeta(step);
+                  const value = guidanceValue(draft.promptGuidance, step);
                   const onChange = (text: string) => updateGuidance(step, text);
 
                   return (

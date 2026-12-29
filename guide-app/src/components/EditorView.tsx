@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import Editor from '@monaco-editor/react';
-import type { SlotId } from '../types';
+import type { AgentMode, SlotId } from '../types';
 import { SLOT_LABELS } from '../types';
 import { createProviderClient, classifyError } from '../providers';
 import { runHtmlEdit } from '../agents';
@@ -11,6 +11,7 @@ import { DownloadButton } from './DownloadButton';
 interface EditorViewProps {
   slot: SlotId;
   model: string;
+  mode: AgentMode;
   initialHtml: string;
   apiKey: string;
   maxTokens: number;
@@ -22,6 +23,7 @@ interface EditorViewProps {
 export function EditorView({
   slot,
   model,
+  mode,
   initialHtml,
   apiKey,
   maxTokens,
@@ -66,7 +68,7 @@ export function EditorView({
           <p className="font-mono text-[11px] text-[var(--ink-muted)]">{model}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <DownloadButton html={code} slot={slot} model={model} />
+          <DownloadButton html={code} slot={slot} model={model} mode={mode} />
           <button
             type="button"
             onClick={() => {

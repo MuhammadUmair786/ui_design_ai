@@ -20,11 +20,23 @@ export interface FixGuidance {
   fixGuidance: string;
 }
 
+export interface SingleAgentGuidance {
+  /** Design + visual direction for the one-agent generate step. */
+  designGuidance: string;
+}
+
+export interface SingleReviewGuidance {
+  /** How the same agent should self-review and revise its HTML. */
+  reviewGuidance: string;
+}
+
 export interface PromptGuidance {
   planner: PlannerGuidance;
   generator: GeneratorGuidance;
   critic: CriticGuidance;
   fix: FixGuidance;
+  singleAgent: SingleAgentGuidance;
+  singleReview: SingleReviewGuidance;
 }
 
 export interface PipelinePrompts {
@@ -32,6 +44,8 @@ export interface PipelinePrompts {
   generator: string;
   critic: string;
   fix: string;
+  singleAgent: string;
+  singleReview: string;
 }
 
 /** Recommended default for full-page HTML with inline CSS/JS. */
@@ -104,6 +118,27 @@ const FIX_RULES = `Hard rules:
 - Apply the spec's visual direction — improve polish, spacing, and hierarchy where the critic flagged gaps.
 - Start with <!DOCTYPE html>.`;
 
+const HTML_HARD_RULES = `Hard rules:
+- Return ONLY raw HTML. No markdown fences. No explanation before or after.
+- Inline all CSS in a <style> tag. Do not use external stylesheets or CSS framework CDNs.
+- Inline JS in a <script> tag only when needed for interactivity. All interactive controls must work when clicked.
+- Use semantic HTML and accessibility basics: button types, form labels, aria where needed, visible :focus styles, sufficient color contrast.
+- Start with <!DOCTYPE html>.
+- Do not use iframe, eval, or external script sources.
+- Keep output compact: concise CSS (no comments), minimal JS, aim for under 450 lines total so the full document fits in one response.`;
+
+const SINGLE_AGENT_INTRO = `You are a single expert UI designer-engineer. Given a user's description of a screen or page, design and implement it yourself as one self-contained HTML document.
+
+You may plan the layout, palette, and interactions internally, but your response must be the finished HTML page only. Do not emit a JSON spec, design notes, or commentary.
+
+${HTML_HARD_RULES}`;
+
+const SINGLE_REVIEW_INTRO = `You are the same single UI designer-engineer reviewing your own HTML.
+
+You will receive the original user brief and the HTML you generated. Check the page against the brief, then return the final self-contained HTML document. Keep what already works. Revise layout, copy, interactivity, accessibility, or polish where the page misses the brief.
+
+${HTML_HARD_RULES}`;
+
 // ── Default user-editable guidance ──────────────────────────────────────────
 
 export const DEFAULT_PROMPT_GUIDANCE: PromptGuidance = {
@@ -142,6 +177,23 @@ Approve only when the design would pass a design review — not merely "good eno
 - Address every critic point explicitly; do not ignore partial feedback.
 - Preserve sections and interactions that already work.
 - Improve visual polish, spacing, and hierarchy where the critic flagged gaps.`,
+  },
+  singleAgent: {
+    designGuidance: `Design and implement quality bar:
+- Pick a distinctive, cohesive visual direction and commit to it — not a generic template.
+- Avoid generic AI clichés: purple gradients on white, Inter-only stacks with no hierarchy, identical card grids, lorem ipsum feel.
+- Use a clear typographic scale, intentional contrast (WCAG AA minimum), and consistent spacing on a 4px/8px rhythm.
+- Include every section and interactive control implied by the brief. Tabs, modals, toggles, and forms must work.
+- Responsive: stack gracefully on narrow viewports; nav and grids must not overflow or break.
+- Include realistic placeholder content — never empty sections or "Lorem ipsum" unless the brief asks for it.
+- Micro-interactions: transitions on hover/focus (150–250ms) where they improve feel.`,
+  },
+  singleReview: {
+    reviewGuidance: `When self-reviewing:
+- Re-read the brief and confirm every requested section, control, and interaction is present and working.
+- Improve visual hierarchy, spacing, contrast, and responsive behavior where the first pass is weak.
+- Preserve structure and interactions that already work.
+- Return the complete final HTML document, even if you only made small revisions.`,
   },
 };
 
@@ -183,6 +235,24 @@ export const GUIDANCE_FIELD_META = {
       rows: 5,
     },
   },
+  singleAgent: {
+    designGuidance: {
+      label: 'Design and implement',
+      hint: 'How the single agent should design and build the HTML page from the brief.',
+      placeholder:
+        'e.g. Distinctive visual direction, working interactions, responsive layout…',
+      rows: 8,
+    },
+  },
+  singleReview: {
+    reviewGuidance: {
+      label: 'Self-review',
+      hint: 'How the same agent should check and revise its own HTML.',
+      placeholder:
+        'e.g. Confirm every brief item, fix weak spacing, keep working interactions…',
+      rows: 6,
+    },
+  },
 } as const;
 
 export const FIXED_OUTPUT_INFO = {
@@ -193,6 +263,10 @@ export const FIXED_OUTPUT_INFO = {
   critic:
     'Output is always JSON: { "status": "approved" } or { "status": "needs_fix", "instructions": "…" }.',
   fix: 'Output is always corrected raw HTML with inline CSS/JS.',
+  singleAgent:
+    'Output is always a single self-contained HTML file with inline CSS/JS. External CDNs and markdown are blocked.',
+  singleReview:
+    'Output is always the final self-contained HTML file after the same agent reviews its own work.',
 } as const;
 
 function trimBlock(value: string, fallback: string): string {
@@ -209,6 +283,8 @@ export function buildSystemPrompts(guidance: PromptGuidance): PipelinePrompts {
     generator: [GENERATOR_INTRO, g.generator.visualQuality].join('\n\n'),
     critic: [CRITIC_INTRO, g.critic.reviewStandards, CRITIC_RESPONSE_FORMAT].join('\n\n'),
     fix: [FIX_INTRO, g.fix.fixGuidance, FIX_RULES].join('\n\n'),
+    singleAgent: [SINGLE_AGENT_INTRO, g.singleAgent.designGuidance].join('\n\n'),
+    singleReview: [SINGLE_REVIEW_INTRO, g.singleReview.reviewGuidance].join('\n\n'),
   };
 }
 
@@ -236,6 +312,18 @@ export function normalizePromptGuidance(raw: Partial<PromptGuidance> | undefined
     fix: {
       fixGuidance: trimBlock(raw?.fix?.fixGuidance ?? '', d.fix.fixGuidance),
     },
+    singleAgent: {
+      designGuidance: trimBlock(
+        raw?.singleAgent?.designGuidance ?? '',
+        d.singleAgent.designGuidance,
+      ),
+    },
+    singleReview: {
+      reviewGuidance: trimBlock(
+        raw?.singleReview?.reviewGuidance ?? '',
+        d.singleReview.reviewGuidance,
+      ),
+    },
   };
 }
 
@@ -261,6 +349,14 @@ export function fixUserPrompt(
 
 export function editUserPrompt(html: string, instruction: string): string {
   return `Here is the current HTML page:\n\n${html}\n\nApply this edit instruction and return the full updated HTML document only (no markdown, no explanation):\n\n${instruction}`;
+}
+
+export function singleAgentUserPrompt(userPrompt: string): string {
+  return `Design and implement this screen/page as a complete HTML document:\n\n${userPrompt}`;
+}
+
+export function singleAgentReviewUserPrompt(userPrompt: string, html: string): string {
+  return `ORIGINAL BRIEF:\n${userPrompt}\n\nCURRENT HTML:\n${html}\n\nReview this page against the brief and return the final HTML document only.`;
 }
 
 export function clampMaxTokens(value: number): number {

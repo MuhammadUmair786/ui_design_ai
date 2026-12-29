@@ -1,12 +1,20 @@
 import { useCallback, useRef, useState } from 'react';
 import type {
+  AgentMode,
   AppSettings,
   SlotId,
   SlotModels,
+  SlotModes,
   SlotResult,
   SlotSelection,
 } from '../types';
-import { ALL_SLOTS_SELECTED, DEFAULT_MODELS, SLOTS, slotsFromSelection } from '../types';
+import {
+  ALL_SLOTS_SELECTED,
+  DEFAULT_AGENT_MODES,
+  DEFAULT_MODELS,
+  SLOTS,
+  slotsFromSelection,
+} from '../types';
 import { runAllPipelines } from '../agents';
 
 function emptyErrorFields(): Pick<
@@ -21,10 +29,14 @@ function emptyErrorFields(): Pick<
   };
 }
 
-function emptyResults(models: SlotModels = DEFAULT_MODELS): SlotResult[] {
+function emptyResults(
+  models: SlotModels = DEFAULT_MODELS,
+  modes: SlotModes = DEFAULT_AGENT_MODES,
+): SlotResult[] {
   return SLOTS.map((slot) => ({
     slot,
     model: models[slot],
+    mode: modes[slot],
     stage: 'idle' as const,
     spec: null,
     html: null,
@@ -34,11 +46,12 @@ function emptyResults(models: SlotModels = DEFAULT_MODELS): SlotResult[] {
   }));
 }
 
-function resetSlotForRun(slot: SlotId, model: string): SlotResult {
+function resetSlotForRun(slot: SlotId, model: string, mode: AgentMode): SlotResult {
   return {
     slot,
     model,
-    stage: 'planning',
+    mode,
+    stage: mode === 'single' ? 'generating' : 'planning',
     spec: null,
     html: null,
     error: null,
@@ -48,15 +61,27 @@ function resetSlotForRun(slot: SlotId, model: string): SlotResult {
 }
 
 export function usePipeline(slotModels: SlotModels) {
-  const [results, setResults] = useState<SlotResult[]>(() => emptyResults(slotModels));
+  const [slotModes, setSlotModes] = useState<SlotModes>({ ...DEFAULT_AGENT_MODES });
+  const [results, setResults] = useState<SlotResult[]>(() =>
+    emptyResults(slotModels, DEFAULT_AGENT_MODES),
+  );
   const [isRunning, setIsRunning] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [slotSelection, setSlotSelection] = useState<SlotSelection>(ALL_SLOTS_SELECTED);
   const runIdRef = useRef(0);
+  const slotModesRef = useRef(slotModes);
+  slotModesRef.current = slotModes;
 
   const updateSlot = useCallback((slot: SlotId, patch: Partial<SlotResult>) => {
     setResults((prev) =>
       prev.map((r) => (r.slot === slot ? { ...r, ...patch } : r)),
+    );
+  }, []);
+
+  const setSlotMode = useCallback((slot: SlotId, mode: AgentMode) => {
+    setSlotModes((prev) => ({ ...prev, [slot]: mode }));
+    setResults((prev) =>
+      prev.map((r) => (r.slot === slot && r.stage === 'idle' ? { ...r, mode } : r)),
     );
   }, []);
 
@@ -88,6 +113,7 @@ export function usePipeline(slotModels: SlotModels) {
       const toRun = slots ?? slotsFromSelection(slotSelection);
       if (toRun.length === 0) return;
 
+      const modes = slotModesRef.current;
       const runId = ++runIdRef.current;
       setPrompt(trimmed);
       setIsRunning(true);
@@ -97,7 +123,7 @@ export function usePipeline(slotModels: SlotModels) {
         baseline = prev;
         return prev.map((r) =>
           toRun.includes(r.slot)
-            ? resetSlotForRun(r.slot, slotModels[r.slot])
+            ? resetSlotForRun(r.slot, slotModels[r.slot], modes[r.slot])
             : r,
         );
       });
@@ -109,6 +135,7 @@ export function usePipeline(slotModels: SlotModels) {
         toRun,
         baseline,
         updateSlot,
+        modes,
       );
 
       if (runId !== runIdRef.current) return;
@@ -128,7 +155,7 @@ export function usePipeline(slotModels: SlotModels) {
   const reset = useCallback(() => {
     runIdRef.current += 1;
     setIsRunning(false);
-    setResults(emptyResults(slotModels));
+    setResults(emptyResults(slotModels, slotModesRef.current));
     setPrompt('');
   }, [slotModels]);
 
@@ -139,6 +166,8 @@ export function usePipeline(slotModels: SlotModels) {
     setPrompt,
     slotSelection,
     setSlotSelection,
+    slotModes,
+    setSlotMode,
     generate,
     generateOne,
     updateHtml,

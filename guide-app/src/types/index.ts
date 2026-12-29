@@ -32,6 +32,22 @@ export function slotsFromSelection(selection: SlotSelection): SlotId[] {
   return SLOTS.filter((slot) => selection[slot]);
 }
 
+/** Per-column pipeline: multi-agent chain, or one agent that generates then self-reviews. */
+export type AgentMode = 'multi' | 'single';
+
+export type SlotModes = Record<SlotId, AgentMode>;
+
+export const DEFAULT_AGENT_MODES: SlotModes = {
+  a: 'multi',
+  b: 'multi',
+  c: 'multi',
+};
+
+export const AGENT_MODE_LABELS: Record<AgentMode, string> = {
+  multi: 'Multi',
+  single: 'Single',
+};
+
 /** BYOK key + pipeline tuning for https://openrouter.ai */
 export interface AppSettings {
   openRouterKey: string;
@@ -87,6 +103,7 @@ export type PipelineStage =
   | 'generating'
   | 'critiquing'
   | 'fixing'
+  | 'reviewing'
   | 'done'
   | 'error';
 
@@ -100,6 +117,8 @@ export type ProviderErrorCode =
 export interface SlotResult {
   slot: SlotId;
   model: string;
+  /** Pipeline used for the latest run (or the column's current switch). */
+  mode: AgentMode;
   stage: PipelineStage;
   spec: DesignSpec | null;
   html: string | null;

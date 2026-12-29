@@ -31,12 +31,13 @@ function htmlPromptForAttempt(userContent: string, attempt: number): string {
   return `${userContent}${COMPACT_HTML_SUFFIX}${ULTRA_COMPACT_SUFFIX}`;
 }
 
-async function generateAndSanitize(
+export async function generateAndSanitize(
   client: ProviderClient,
   system: string,
   userContent: string,
-  _maxTokens: number,
+  maxTokens: number,
 ): Promise<string> {
+  void maxTokens;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_HTML_RETRIES; attempt++) {

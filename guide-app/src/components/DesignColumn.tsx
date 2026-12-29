@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type {
+  AgentMode,
   OpenRouterModel,
   PipelineStage,
   ProviderErrorCode,
   SlotId,
   SlotResult,
 } from '../types';
-import { SLOT_LABELS } from '../types';
+import { AGENT_MODE_LABELS, SLOT_LABELS } from '../types';
 import { IframePreview } from './IframePreview';
 import { DownloadButton } from './DownloadButton';
 import { ModelSelect } from './ModelSelect';
@@ -14,10 +15,13 @@ import { ModelSelect } from './ModelSelect';
 interface DesignColumnProps {
   result: SlotResult;
   selectedModel: string;
+  mode: AgentMode;
   models: OpenRouterModel[];
   modelsLoading: boolean;
   modelDisabled: boolean;
+  modeDisabled: boolean;
   onModelChange: (slot: SlotId, model: string) => void;
+  onModeChange: (slot: SlotId, mode: AgentMode) => void;
   onEdit: (slot: SlotId) => void;
   onGenerate?: (slot: SlotId) => void;
   generateDisabled?: boolean;
@@ -29,15 +33,31 @@ const ACCENT: Record<SlotId, string> = {
   c: 'var(--slot-c)',
 };
 
-const STAGE_LABEL: Record<PipelineStage, string> = {
+const MULTI_STAGE_LABEL: Record<PipelineStage, string> = {
   idle: 'Waiting',
   planning: 'Planner',
   generating: 'Generator',
   critiquing: 'Critic',
   fixing: 'Fix pass',
+  reviewing: 'Self-review',
   done: 'Ready',
   error: 'Failed',
 };
+
+const SINGLE_STAGE_LABEL: Record<PipelineStage, string> = {
+  idle: 'Waiting',
+  planning: 'Generator',
+  generating: 'Generator',
+  critiquing: 'Self-review',
+  fixing: 'Self-review',
+  reviewing: 'Self-review',
+  done: 'Ready',
+  error: 'Failed',
+};
+
+function stageLabel(stage: PipelineStage, mode: AgentMode): string {
+  return mode === 'single' ? SINGLE_STAGE_LABEL[stage] : MULTI_STAGE_LABEL[stage];
+}
 
 const ERROR_HINTS: Record<ProviderErrorCode, string> = {
   auth: 'Open Settings and verify your OpenRouter API key.',
@@ -47,9 +67,12 @@ const ERROR_HINTS: Record<ProviderErrorCode, string> = {
   unknown: 'Check the technical details below or try a different model.',
 };
 
-function LoadingSkeleton({ stage }: { stage: PipelineStage }) {
+const MODE_OPTIONS: AgentMode[] = ['multi', 'single'];
+
+function LoadingSkeleton({ stage, mode }: { stage: PipelineStage; mode: AgentMode }) {
+  const label = stageLabel(stage, mode);
   return (
-    <div className="flex h-full flex-col gap-3 p-4" aria-busy="true" aria-label={STAGE_LABEL[stage]}>
+    <div className="flex h-full flex-col gap-3 p-4" aria-busy="true" aria-label={label}>
       <div className="h-3 w-1/3 animate-pulse rounded bg-[var(--line)]" />
       <div className="h-8 w-2/3 animate-pulse rounded bg-[var(--line)]" />
       <div className="mt-2 flex-1 animate-pulse rounded-md bg-[var(--line)]/60" />
@@ -59,20 +82,20 @@ function LoadingSkeleton({ stage }: { stage: PipelineStage }) {
         <div className="h-16 animate-pulse rounded bg-[var(--line)]/50" />
       </div>
       <p className="text-center text-xs font-medium text-[var(--ink-muted)]">
-        {STAGE_LABEL[stage]}…
+        {label}…
       </p>
     </div>
   );
 }
 
 function PipelineErrorPanel({ result }: { result: SlotResult }) {
-  const { error, failedStage, errorCode, errorStatus, errorDetail } = result;
+  const { error, failedStage, errorCode, errorStatus, errorDetail, mode } = result;
   const [showDetail, setShowDetail] = useState(false);
 
   const hint = errorCode ? ERROR_HINTS[errorCode] : null;
   const stepLabel =
     failedStage && failedStage !== 'error' && failedStage !== 'idle'
-      ? STAGE_LABEL[failedStage]
+      ? stageLabel(failedStage, mode)
       : null;
   const detailText =
     errorDetail && errorDetail !== error ? errorDetail : null;
@@ -125,10 +148,13 @@ function PipelineErrorPanel({ result }: { result: SlotResult }) {
 export function DesignColumn({
   result,
   selectedModel,
+  mode,
   models,
   modelsLoading,
   modelDisabled,
+  modeDisabled,
   onModelChange,
+  onModeChange,
   onEdit,
   onGenerate,
   generateDisabled,
@@ -136,6 +162,7 @@ export function DesignColumn({
   const { slot, stage, html, fixed } = result;
   const running = stage !== 'idle' && stage !== 'done' && stage !== 'error';
   const canGenerate = !!onGenerate && !generateDisabled && !running;
+  const displayMode = running || stage === 'done' || stage === 'error' ? result.mode : mode;
 
   const modelsWithSelected =
     selectedModel && !models.some((m) => m.id === selectedModel)
@@ -156,9 +183,14 @@ export function DesignColumn({
               aria-hidden
             />
             <h3 className="truncate text-sm font-semibold">{SLOT_LABELS[slot]}</h3>
-            {fixed && stage === 'done' && (
+            {displayMode === 'multi' && fixed && stage === 'done' && (
               <span className="truncate rounded bg-[var(--bg)] px-1.5 py-0.5 text-[10px] text-[var(--ink-muted)]">
                 fix applied
+              </span>
+            )}
+            {displayMode === 'single' && stage === 'done' && (
+              <span className="truncate rounded bg-[var(--bg)] px-1.5 py-0.5 text-[10px] text-[var(--ink-muted)]">
+                self-reviewed
               </span>
             )}
           </div>
@@ -174,7 +206,12 @@ export function DesignColumn({
                 {running ? 'Running…' : 'Generate'}
               </button>
             )}
-            <DownloadButton html={html} slot={slot} model={selectedModel} />
+            <DownloadButton
+              html={html}
+              slot={slot}
+              model={selectedModel}
+              mode={result.mode}
+            />
             <button
               type="button"
               disabled={!html}
@@ -186,7 +223,32 @@ export function DesignColumn({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex rounded-md border border-[var(--line)] bg-white p-0.5"
+            role="group"
+            aria-label={`${SLOT_LABELS[slot]} agent mode`}
+          >
+            {MODE_OPTIONS.map((option) => {
+              const active = mode === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  disabled={modeDisabled}
+                  aria-pressed={active}
+                  onClick={() => onModeChange(slot, option)}
+                  className={`rounded px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                    active
+                      ? 'bg-[var(--ink)] text-white'
+                      : 'text-[var(--ink-muted)] hover:bg-[var(--bg)]'
+                  }`}
+                >
+                  {AGENT_MODE_LABELS[option]}
+                </button>
+              );
+            })}
+          </div>
           <label className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">
             Model
           </label>
@@ -201,13 +263,13 @@ export function DesignColumn({
       </header>
 
       <div className="relative min-h-[320px] flex-1 bg-[var(--bg)]">
-        {running && <LoadingSkeleton stage={stage} />}
+        {running && <LoadingSkeleton stage={stage} mode={result.mode} />}
 
         {stage === 'error' && <PipelineErrorPanel result={result} />}
 
         {stage === 'idle' && !html && (
           <div className="flex h-full items-center justify-center p-6 text-center text-sm text-[var(--ink-muted)]">
-            Choose a model, then generate a design
+            Choose a model and agent mode, then generate a design
           </div>
         )}
 

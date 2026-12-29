@@ -1,10 +1,10 @@
 # GUIDE
 
-Two sites in one repo: a multi-agent HTML generator, and a live gallery of screens for designer evaluation.
+Two sites in one repo: an HTML generator with multi-agent and single-agent modes, and a live gallery of screens for designer evaluation.
 
 | Folder | What it is | Firebase Hosting site |
 |---|---|---|
-| [`guide-app`](guide-app) | Frontend-only generator. Enter a prompt and get three self-contained HTML designs in parallel (Planner → Generator → Critic → optional Fix) via [OpenRouter](https://openrouter.ai). | `guide-246aa` |
+| [`guide-app`](guide-app) | Frontend-only generator. Enter a prompt and get three self-contained HTML designs in parallel via [OpenRouter](https://openrouter.ai). Each column can run **Multi** (Planner → Generator → Critic → optional Fix) or **Single** (one agent generate, then self-review). | `guide-246aa` |
 | [`guide-designs`](guide-designs) | Static gallery of generated screens. Designers preview variants and open the full HTML. | `guide-designs` |
 
 Firebase project: `guide-246aa`.
@@ -37,6 +37,7 @@ npm run dev
    - Open **Settings**
    - Paste your OpenRouter API key
    - Choose a model per column
+   - Switch each column to **Multi** or **Single**
    - Enter a prompt and generate
 
 ### Other commands
@@ -122,7 +123,7 @@ A warning about Node version (e.g. `eslint-visitor-keys` wanting Node 20.19+) is
 
 ```
 guide-app/src/
-  agents/       planner, generator, critic, pipeline, sanitize
+  agents/       planner, generator, critic, single-agent, pipeline, sanitize
   providers/    OpenRouter client + live/fallback model catalog
   components/   SettingsPanel, DesignColumn, ModelSelect, EditorView, …
   types/        DesignSpec, SlotResult, AppSettings, …
